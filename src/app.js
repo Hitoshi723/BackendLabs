@@ -1,4 +1,13 @@
 import express from "express";
+import {
+  getBooksFromDb,
+  getBookOrThrow,
+  searchByTitle,
+} from "./books.js";
+import {
+  getAllUsers,
+  findUserById,
+} from "./users.js";
 
 const app = express();
 const PORT = 3000;
@@ -26,15 +35,54 @@ app.get("/profile", (req, res) => {
   });
 });
 
-app.get("/books/:id", (req, res) => {
-  const id = Number(req.params.id);
-  res.json({
-    id,
-    title: "Node.js Basics",
-  });
+// Семинар 2: /books (бүх ном + ?q= хайлт)
+app.get("/books", async (req, res) => {
+  const q = req.query.q;
+  const dbBooks = await getBooksFromDb();
+
+  if (q) {
+    const matched = searchByTitle(String(q)).filter((book) =>
+      dbBooks.some((dbBook) => dbBook.id === book.id)
+    );
+    return res.json(matched);
+  }
+
+  return res.json(dbBooks);
 });
 
-// Гэрийн дасгал: 3 GET endpoint
+// Семинар 2: /books/:id (async + try/catch + 404)
+app.get("/books/:id", async (req, res) => {
+  try {
+    await getBooksFromDb();
+    const id = Number(req.params.id);
+    const book = getBookOrThrow(id);
+    return res.json(book);
+  } catch (error) {
+    return res.status(404).json({
+      message: error.message,
+    });
+  }
+});
+
+// Семинар 2 (Гэрийн даалгавар): /users ба /users/:id (password-гүй)
+app.get("/users", (req, res) => {
+  res.json(getAllUsers());
+});
+
+app.get("/users/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const user = findUserById(id);
+
+  if (!user) {
+    return res.status(404).json({
+      message: "User not found",
+    });
+  }
+
+  return res.json(user);
+});
+
+// Гэрийн дасгал (Семинар 1): 3 GET endpoint
 app.get("/about", (req, res) => {
   res.status(200).json({
     project: "library-api-js",
