@@ -13,6 +13,19 @@ export function list(req, res) {
   });
 }
 
+export function search(req, res) {
+  console.log("SEARCH ROUTE HIT:", req.originalUrl);
+  const q = String(req.query.q ?? "").toLowerCase();
+  const results = books.filter((book) =>
+    book.title.toLowerCase().includes(q)
+  );
+
+  res.json({
+    count: results.length,
+    data: results,
+  });
+}
+
 export function getOne(req, res) {
   const id = Number(req.params.id);
   const book = findBookById(id);
