@@ -1,28 +1,18 @@
 import { prisma } from "../db.js";
 import { getPaging, buildMeta } from "../utils/paging.js";
 
-function parseId(req, res) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ message: "ID буруу байна" });
-    return null;
-  }
-  return id;
-}
-
-// Бүх зохиолч + номын тоо
+// GET /authors — номын тоо, ?q= хайлт, хуудаслалттай
 export async function getAuthors(req, res) {
+  const query = req.valid.query;
   const where = {};
-  // Бие даалт 3: ?q= нэр эсвэл email-ээр хайх
-  if (req.query.q) {
+  if (query.q) {
     where.OR = [
-      { name: { contains: req.query.q, mode: "insensitive" } },
-      { email: { contains: req.query.q, mode: "insensitive" } },
+      { name: { contains: query.q, mode: "insensitive" } },
+      { email: { contains: query.q, mode: "insensitive" } },
     ];
   }
 
-  // Бие даалт 2: хуудаслалт
-  const paging = getPaging(req.query);
+  const paging = getPaging(query);
   const [authors, total] = await Promise.all([
     prisma.author.findMany({
       where,
@@ -37,41 +27,50 @@ export async function getAuthors(req, res) {
   res.json({ data: authors, meta: buildMeta(paging, total) });
 }
 
-// Нэг зохиолч
+// GET /authors/:id
 export async function getAuthor(req, res) {
-  const id = parseId(req, res);
-  if (id === null) return;
-
-  const author = await prisma.author.findUnique({ where: { id } });
+  const author = await prisma.author.findUnique({ where: { id: req.valid.params.id } });
   if (!author) {
     return res.status(404).json({ message: "Зохиолч олдсонгүй" });
   }
   res.json(author);
 }
 
-// Шинэ зохиолч
+// POST /authors
 export async function createAuthor(req, res) {
-  const { name, email } = req.body;
-  if (!name || !email) {
-    return res.status(400).json({ message: "Мэдээлэл дутуу" });
-  }
-
   try {
-    const author = await prisma.author.create({ data: { name, email } });
+    const author = await prisma.author.create({ data: req.valid.body });
     res.status(201).json(author);
   } catch (err) {
     if (err.code === "P2002") {
-      return res.status(409).json({ message: "Энэ email бүртгэлтэй байна" });
+      return res.status(409).json({ message: "Энэ email бүртгэлтэй байна", field: "email" });
     }
     throw err;
   }
 }
 
-// Зохиолч устгах — номтой бол 409
-export async function deleteAuthor(req, res) {
-  const id = parseId(req, res);
-  if (id === null) return;
+// PATCH /authors/:id
+export async function updateAuthor(req, res) {
+  try {
+    const author = await prisma.author.update({
+      where: { id: req.valid.params.id },
+      data: req.valid.body,
+    });
+    res.json(author);
+  } catch (err) {
+    if (err.code === "P2002") {
+      return res.status(409).json({ message: "Энэ email бүртгэлтэй байна", field: "email" });
+    }
+    if (err.code === "P2025") {
+      return res.status(404).json({ message: "Зохиолч олдсонгүй" });
+    }
+    throw err;
+  }
+}
 
+// DELETE /authors/:id — номтой бол 409
+export async function deleteAuthor(req, res) {
+  const id = req.valid.params.id;
   const author = await prisma.author.findUnique({
     where: { id },
     include: { _count: { select: { books: true } } },
@@ -87,13 +86,10 @@ export async function deleteAuthor(req, res) {
   res.status(204).end();
 }
 
-// Зохиолчийн номууд
+// GET /authors/:id/books
 export async function getAuthorBooks(req, res) {
-  const authorId = parseId(req, res);
-  if (authorId === null) return;
-
   const author = await prisma.author.findUnique({
-    where: { id: authorId },
+    where: { id: req.valid.params.id },
     include: { books: true },
   });
   if (!author) {
@@ -102,19 +98,11 @@ export async function getAuthorBooks(req, res) {
   res.json(author.books);
 }
 
-// URL дахь зохиолчид ном нэмэх
+// POST /authors/:id/books — authorId-г URL-аас авна
 export async function createAuthorBook(req, res) {
-  const authorId = parseId(req, res);
-  if (authorId === null) return;
-
-  const { title, price } = req.body;
-  if (!title || typeof price !== "number") {
-    return res.status(400).json({ message: "Мэдээлэл дутуу" });
-  }
-
   try {
     const book = await prisma.book.create({
-      data: { title, price, authorId },
+      data: { ...req.valid.body, authorId: req.valid.params.id },
     });
     res.status(201).json(book);
   } catch (err) {

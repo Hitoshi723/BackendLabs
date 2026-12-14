@@ -1,25 +1,12 @@
 import { prisma } from "../db.js";
 import { getPaging, buildMeta } from "../utils/paging.js";
 
-// Query-гийн тоон утгыг шалгана: тоо биш бол 400
-function toNumber(value, name) {
-  const n = Number(value);
-  if (Number.isNaN(n)) {
-    throw { status: 400, message: `${name} тоо байх ёстой` };
-  }
-  return n;
-}
-
-// ?authorId, ?available, ?q, ?author, ?minPrice, ?maxPrice, ?ids
+// query нь validate-ээр шалгагдсан (тоо нь тоо, available нь boolean, ids нь массив)
 function buildWhere(query) {
   const where = {};
 
-  if (query.authorId) {
-    where.authorId = toNumber(query.authorId, "authorId");
-  }
-  if (query.available) {
-    where.isAvailable = query.available === "true";
-  }
+  if (query.authorId !== undefined) where.authorId = query.authorId;
+  if (query.available !== undefined) where.isAvailable = query.available;
   if (query.q) {
     where.title = { contains: query.q, mode: "insensitive" };
   }
@@ -30,37 +17,25 @@ function buildWhere(query) {
   }
 
   const price = {};
-  if (query.minPrice) price.gte = toNumber(query.minPrice, "minPrice");
-  if (query.maxPrice) price.lte = toNumber(query.maxPrice, "maxPrice");
+  if (query.minPrice !== undefined) price.gte = query.minPrice;
+  if (query.maxPrice !== undefined) price.lte = query.maxPrice;
   if (Object.keys(price).length > 0) {
     where.price = price;
   }
 
-  // Бие даалт 1: ?ids=1,3,5
-  if (query.ids) {
-    const ids = query.ids.split(",").map((id) => toNumber(id, "ids"));
-    where.id = { in: ids };
-  }
+  if (query.ids) where.id = { in: query.ids };
 
   return where;
 }
 
 // ?sort=price&order=asc эсвэл ?sort=-price (desc), ?sort=price (asc)
+// sort-ийн зөвшөөрөгдсөн утгыг schema шалгасан
 function buildOrderBy(query) {
-  const allowed = ["title", "price", "createdAt"];
-  let sort = String(query.sort ?? "");
-  let order = query.order === "asc" ? "asc" : "desc";
+  let sort = query.sort ?? "createdAt";
+  let order = query.order ?? (query.sort ? "asc" : "desc");
 
-  // Бие даалт 2: "-" угтвартай бол desc, угтваргүй бол asc
   if (sort.startsWith("-")) {
     sort = sort.slice(1);
-    order = "desc";
-  } else if (sort && !query.order) {
-    order = "asc";
-  }
-
-  if (!allowed.includes(sort)) {
-    sort = "createdAt";
     order = "desc";
   }
   // id-аар хоёрдогч эрэмбэ: утга тэнцүү үед дараалал тогтвортой байж,
@@ -68,16 +43,17 @@ function buildOrderBy(query) {
   return [{ [sort]: order }, { id: order }];
 }
 
-// Бүх номыг авах (шүүлтүүр, эрэмбэлэлт, хуудаслалттай)
+// GET /books — шүүлтүүр, эрэмбэлэлт, хуудаслалттай
 export async function getBooks(req, res) {
-  const paging = getPaging(req.query);
-  const where = buildWhere(req.query);
+  const query = req.valid.query;
+  const paging = getPaging(query);
+  const where = buildWhere(query);
 
   // findMany ба count ижил where-тэй, зэрэг явуулна
   const [books, total] = await Promise.all([
     prisma.book.findMany({
       where,
-      orderBy: buildOrderBy(req.query),
+      orderBy: buildOrderBy(query),
       skip: paging.skip,
       take: paging.limit,
       include: { author: true },
@@ -88,9 +64,9 @@ export async function getBooks(req, res) {
   res.json({ data: books, meta: buildMeta(paging, total) });
 }
 
-// Нэрээр хайх: GET /books/search?q=...
+// GET /books/search?q=
 export async function searchBooks(req, res) {
-  const q = String(req.query.q ?? "");
+  const q = req.valid.query.q ?? "";
   const books = await prisma.book.findMany({
     where: { title: { contains: q, mode: "insensitive" } },
     include: { author: true },
@@ -98,83 +74,59 @@ export async function searchBooks(req, res) {
   res.json({ count: books.length, data: books });
 }
 
-// Нэг номыг id-аар авах
+// GET /books/:id
 export async function getBook(req, res) {
-  const id = Number(req.params.id);
-  if (Number.isNaN(id)) {
-    return res.status(400).json({ message: "ID буруу байна" });
-  }
-
   const book = await prisma.book.findUnique({
-    where: { id },
+    where: { id: req.valid.params.id },
     include: { author: true },
   });
-
   if (!book) {
     return res.status(404).json({ message: "Ном олдсонгүй" });
   }
-
   res.json(book);
 }
 
-// Шинэ ном үүсгэх
+// POST /books
 export async function createBook(req, res) {
-  const { title, price, authorId } = req.body;
-
-  if (!title || typeof price !== "number" || typeof authorId !== "number") {
-    return res.status(400).json({ message: "Мэдээлэл дутуу" });
-  }
-
   try {
-    const book = await prisma.book.create({
-      data: { title, price, authorId },
-    });
+    const book = await prisma.book.create({ data: req.valid.body });
     res.status(201).json(book);
   } catch (err) {
     if (err.code === "P2003") {
-      return res.status(400).json({ message: "Зохиолч олдсонгүй" });
+      return res.status(400).json({ message: "Зохиолч олдсонгүй", field: "authorId" });
     }
     throw err;
   }
 }
 
-// Ном засах (PATCH)
+// PATCH /books/:id
 export async function updateBook(req, res) {
-  const id = Number(req.params.id);
-  if (Number.isNaN(id)) {
-    return res.status(400).json({ message: "ID буруу байна" });
-  }
-
   try {
     const book = await prisma.book.update({
-      where: { id },
-      data: req.body,
+      where: { id: req.valid.params.id },
+      data: req.valid.body,
     });
     res.json(book);
   } catch (err) {
     if (err.code === "P2003") {
-      return res.status(400).json({ message: "Зохиолч олдсонгүй" });
+      return res.status(400).json({ message: "Зохиолч олдсонгүй", field: "authorId" });
     }
     if (err.code === "P2025") {
-      return res.status(404).json({ message: "Олдсонгүй" });
+      return res.status(404).json({ message: "Ном олдсонгүй" });
     }
     throw err;
   }
 }
 
-// Ном устгах (DELETE)
+// DELETE /books/:id (сэтгэгдлүүд нь хамт устна — onDelete: Cascade)
 export async function deleteBook(req, res) {
-  const id = Number(req.params.id);
-  if (Number.isNaN(id)) {
-    return res.status(400).json({ message: "ID буруу байна" });
-  }
-
   try {
-    await prisma.book.delete({
-      where: { id },
-    });
+    await prisma.book.delete({ where: { id: req.valid.params.id } });
     res.status(204).end();
-  } catch {
-    res.status(404).json({ message: "Олдсонгүй" });
+  } catch (err) {
+    if (err.code === "P2025") {
+      return res.status(404).json({ message: "Ном олдсонгүй" });
+    }
+    throw err;
   }
 }

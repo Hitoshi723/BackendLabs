@@ -6,6 +6,10 @@ export function notFound(req, res) {
 }
 
 export function errorHandler(error, req, res, next) {
+  // express.json() эвдэрсэн JSON уншиж чадаагүй
+  if (error.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Body-ийн JSON буруу байна" });
+  }
   // Бидний шидсэн { status, message } алдаа (ж: ?authorId=abc → 400)
   if (error.status && error.status < 500) {
     return res.status(error.status).json({ message: error.message });

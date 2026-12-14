@@ -22,4 +22,14 @@ model Book {
   createdAt   DateTime @default(now())
   authorId    Int
   author      Author   @relation(fields: [authorId], references: [id])
+  reviews     Review[]
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  bookId    Int
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
 }
