@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { getPaging, buildMeta } from "../utils/paging.js";
 
 // Query-гийн тоон утгыг шалгана: тоо биш бол 400
 function toNumber(value, name) {
@@ -59,19 +60,32 @@ function buildOrderBy(query) {
   }
 
   if (!allowed.includes(sort)) {
-    return { createdAt: "desc" };
+    sort = "createdAt";
+    order = "desc";
   }
-  return { [sort]: order };
+  // id-аар хоёрдогч эрэмбэ: утга тэнцүү үед дараалал тогтвортой байж,
+  // хуудас солиход ном давтагдахгүй / алга болохгүй
+  return [{ [sort]: order }, { id: order }];
 }
 
-// Бүх номыг авах (шүүлтүүр, эрэмбэлэлттэй)
+// Бүх номыг авах (шүүлтүүр, эрэмбэлэлт, хуудаслалттай)
 export async function getBooks(req, res) {
-  const books = await prisma.book.findMany({
-    where: buildWhere(req.query),
-    orderBy: buildOrderBy(req.query),
-    include: { author: true },
-  });
-  res.json(books);
+  const paging = getPaging(req.query);
+  const where = buildWhere(req.query);
+
+  // findMany ба count ижил where-тэй, зэрэг явуулна
+  const [books, total] = await Promise.all([
+    prisma.book.findMany({
+      where,
+      orderBy: buildOrderBy(req.query),
+      skip: paging.skip,
+      take: paging.limit,
+      include: { author: true },
+    }),
+    prisma.book.count({ where }),
+  ]);
+
+  res.json({ data: books, meta: buildMeta(paging, total) });
 }
 
 // Нэрээр хайх: GET /books/search?q=...

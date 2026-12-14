@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { getPaging, buildMeta } from "../utils/paging.js";
 
 function parseId(req, res) {
   const id = Number(req.params.id);
@@ -19,11 +20,21 @@ export async function getAuthors(req, res) {
       { email: { contains: req.query.q, mode: "insensitive" } },
     ];
   }
-  const authors = await prisma.author.findMany({
-    where,
-    include: { _count: { select: { books: true } } },
-  });
-  res.json(authors);
+
+  // Бие даалт 2: хуудаслалт
+  const paging = getPaging(req.query);
+  const [authors, total] = await Promise.all([
+    prisma.author.findMany({
+      where,
+      orderBy: { id: "asc" },
+      skip: paging.skip,
+      take: paging.limit,
+      include: { _count: { select: { books: true } } },
+    }),
+    prisma.author.count({ where }),
+  ]);
+
+  res.json({ data: authors, meta: buildMeta(paging, total) });
 }
 
 // Нэг зохиолч
