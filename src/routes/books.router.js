@@ -3,11 +3,11 @@ import * as c from "../controllers/books.controller.js";
 
 const router = Router();
 
-router.get("/", c.list);
-router.get("/search", c.search);
-router.get("/:id", c.getOne);
-router.post("/", c.create);
-router.patch("/:id", c.update);
-router.delete("/:id", c.remove);
+router.get("/", c.getBooks);
+router.get("/search", c.searchBooks);
+router.get("/:id", c.getBook);
+router.post("/", c.createBook);
+router.patch("/:id", c.updateBook);
+router.delete("/:id", c.deleteBook);
 
 export default router;

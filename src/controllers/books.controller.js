@@ -1,71 +1,84 @@
-import {
-  books,
-  findBookById,
-  addBook,
-  updateBook,
-  removeBook,
-} from "../data/books.js";
+import { prisma } from "../db.js";
 
-export function list(req, res) {
-  res.json({
-    count: books.length,
-    data: books,
-  });
+// Бүх номыг авах
+export async function getBooks(req, res) {
+  const books = await prisma.book.findMany();
+  res.json(books);
 }
 
-export function search(req, res) {
-  console.log("SEARCH ROUTE HIT:", req.originalUrl);
-  const q = String(req.query.q ?? "").toLowerCase();
-  const results = books.filter((book) =>
-    book.title.toLowerCase().includes(q)
-  );
-
-  res.json({
-    count: results.length,
-    data: results,
+// Нэрээр хайх: GET /books/search?q=...
+export async function searchBooks(req, res) {
+  const q = String(req.query.q ?? "");
+  const books = await prisma.book.findMany({
+    where: { title: { contains: q, mode: "insensitive" } },
   });
+  res.json({ count: books.length, data: books });
 }
 
-export function getOne(req, res) {
+// Нэг номыг id-аар авах
+export async function getBook(req, res) {
   const id = Number(req.params.id);
-  const book = findBookById(id);
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "ID буруу байна" });
+  }
+
+  const book = await prisma.book.findUnique({
+    where: { id },
+  });
 
   if (!book) {
-    return res.status(404).json({ message: "Book not found" });
+    return res.status(404).json({ message: "Ном олдсонгүй" });
   }
 
   res.json(book);
 }
 
-export function create(req, res) {
-  const { title, price } = req.body ?? {};
+// Шинэ ном үүсгэх
+export async function createBook(req, res) {
+  const { title, price, author } = req.body;
 
-  if (!title) {
-    return res.status(400).json({ message: "title is required" });
+  if (!title || typeof price !== "number") {
+    return res.status(400).json({ message: "Мэдээлэл дутуу" });
   }
 
-  const book = addBook({ title, price });
+  const book = await prisma.book.create({
+    data: { title, price, author },
+  });
+
   res.status(201).json(book);
 }
 
-export function update(req, res) {
+// Ном засах (PATCH)
+export async function updateBook(req, res) {
   const id = Number(req.params.id);
-  const updated = updateBook(id, req.body ?? {});
-
-  if (!updated) {
-    return res.status(404).json({ message: "Book not found" });
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "ID буруу байна" });
   }
 
-  res.json(updated);
+  try {
+    const book = await prisma.book.update({
+      where: { id },
+      data: req.body,
+    });
+    res.json(book);
+  } catch {
+    res.status(404).json({ message: "Олдсонгүй" });
+  }
 }
 
-export function remove(req, res) {
+// Ном устгах (DELETE)
+export async function deleteBook(req, res) {
   const id = Number(req.params.id);
-  const ok = removeBook(id);
-
-  if (!ok) {
-    return res.status(404).json({ message: "Book not found" });
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "ID буруу байна" });
   }
 
-  res.status(204).send();
+  try {
+    await prisma.book.delete({
+      where: { id },
+    });
+    res.status(204).end();
+  } catch {
+    res.status(404).json({ message: "Олдсонгүй" });
+  }
 }
