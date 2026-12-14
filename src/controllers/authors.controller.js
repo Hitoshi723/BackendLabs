@@ -11,7 +11,16 @@ function parseId(req, res) {
 
 // Бүх зохиолч + номын тоо
 export async function getAuthors(req, res) {
+  const where = {};
+  // Бие даалт 3: ?q= нэр эсвэл email-ээр хайх
+  if (req.query.q) {
+    where.OR = [
+      { name: { contains: req.query.q, mode: "insensitive" } },
+      { email: { contains: req.query.q, mode: "insensitive" } },
+    ];
+  }
   const authors = await prisma.author.findMany({
+    where,
     include: { _count: { select: { books: true } } },
   });
   res.json(authors);

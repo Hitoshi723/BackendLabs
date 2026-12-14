@@ -1,8 +1,74 @@
 import { prisma } from "../db.js";
 
-// Бүх номыг авах
+// Query-гийн тоон утгыг шалгана: тоо биш бол 400
+function toNumber(value, name) {
+  const n = Number(value);
+  if (Number.isNaN(n)) {
+    throw { status: 400, message: `${name} тоо байх ёстой` };
+  }
+  return n;
+}
+
+// ?authorId, ?available, ?q, ?author, ?minPrice, ?maxPrice, ?ids
+function buildWhere(query) {
+  const where = {};
+
+  if (query.authorId) {
+    where.authorId = toNumber(query.authorId, "authorId");
+  }
+  if (query.available) {
+    where.isAvailable = query.available === "true";
+  }
+  if (query.q) {
+    where.title = { contains: query.q, mode: "insensitive" };
+  }
+  if (query.author) {
+    where.author = {
+      name: { contains: query.author, mode: "insensitive" },
+    };
+  }
+
+  const price = {};
+  if (query.minPrice) price.gte = toNumber(query.minPrice, "minPrice");
+  if (query.maxPrice) price.lte = toNumber(query.maxPrice, "maxPrice");
+  if (Object.keys(price).length > 0) {
+    where.price = price;
+  }
+
+  // Бие даалт 1: ?ids=1,3,5
+  if (query.ids) {
+    const ids = query.ids.split(",").map((id) => toNumber(id, "ids"));
+    where.id = { in: ids };
+  }
+
+  return where;
+}
+
+// ?sort=price&order=asc эсвэл ?sort=-price (desc), ?sort=price (asc)
+function buildOrderBy(query) {
+  const allowed = ["title", "price", "createdAt"];
+  let sort = String(query.sort ?? "");
+  let order = query.order === "asc" ? "asc" : "desc";
+
+  // Бие даалт 2: "-" угтвартай бол desc, угтваргүй бол asc
+  if (sort.startsWith("-")) {
+    sort = sort.slice(1);
+    order = "desc";
+  } else if (sort && !query.order) {
+    order = "asc";
+  }
+
+  if (!allowed.includes(sort)) {
+    return { createdAt: "desc" };
+  }
+  return { [sort]: order };
+}
+
+// Бүх номыг авах (шүүлтүүр, эрэмбэлэлттэй)
 export async function getBooks(req, res) {
   const books = await prisma.book.findMany({
+    where: buildWhere(req.query),
+    orderBy: buildOrderBy(req.query),
     include: { author: true },
   });
   res.json(books);
