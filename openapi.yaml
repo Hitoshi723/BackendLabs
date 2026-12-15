@@ -225,6 +225,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthorList"
+        "400":
+          $ref: "#/components/responses/ValidationError"
     post:
       tags: [Authors]
       summary: Зохиолч нэмэх

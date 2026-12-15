@@ -50,7 +50,7 @@ export const bookListQuerySchema = z
     ),
     q: queryString,
     author: queryString,
-    authorId: queryInt("authorId"),
+    authorId: queryInt("authorId").refine((v) => v === undefined || v > 0, "authorId эерэг тоо байх ёстой"),
     available: z.preprocess(
       (v) => (v === "" ? undefined : v),
       z
