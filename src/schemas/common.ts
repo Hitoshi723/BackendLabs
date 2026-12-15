@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 // Query-д "?authorId=" гэх мэт хоосон утга ирвэл байхгүйтэй адил үзнэ
-const emptyToUndefined = (v) => (v === "" ? undefined : v);
+const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
 // Query, params нь үргэлж string тул coerce хэрэгтэй ("5" → 5)
-export const queryInt = (name) =>
+export const queryInt = (name: string) =>
   z.preprocess(
     emptyToUndefined,
     z.coerce
@@ -52,3 +52,5 @@ export const bodyObject = {
   required_error: "Body хоосон байна",
   invalid_type_error: "Body JSON object байх ёстой",
 };
+
+export type IdParams = z.infer<typeof idParams>;

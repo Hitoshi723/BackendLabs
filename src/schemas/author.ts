@@ -24,3 +24,7 @@ export const updateAuthorSchema = createAuthorSchema
   .refine((data) => Object.keys(data).length > 0, "Өөрчлөх талбар алга");
 
 export const authorListQuerySchema = z.object({ ...pagingQuery, q: queryString });
+
+export type CreateAuthor = z.infer<typeof createAuthorSchema>;
+export type UpdateAuthor = z.infer<typeof updateAuthorSchema>;
+export type AuthorListQuery = z.infer<typeof authorListQuerySchema>;

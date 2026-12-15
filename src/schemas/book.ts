@@ -76,3 +76,9 @@ export const bookListQuerySchema = z
 
 // GET /books/search
 export const searchQuerySchema = z.object({ q: queryString });
+
+export type CreateBook = z.infer<typeof createBookSchema>;
+export type UpdateBook = z.infer<typeof updateBookSchema>;
+export type AuthorBook = z.infer<typeof authorBookSchema>;
+export type BookListQuery = z.infer<typeof bookListQuerySchema>;
+export type SearchQuery = z.infer<typeof searchQuerySchema>;

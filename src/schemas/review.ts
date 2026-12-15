@@ -18,3 +18,5 @@ export const createReviewSchema = z
     bodyObject
   )
   .strict();
+
+export type CreateReview = z.infer<typeof createReviewSchema>;
